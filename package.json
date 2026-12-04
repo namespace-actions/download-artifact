@@ -4,12 +4,14 @@
   "description": "Download an Actions Artifact from a workflow run",
   "main": "dist/index.js",
   "scripts": {
-    "build": "(cd actions-toolkit/packages/artifact && tsc) && tsc",
-    "release": "npm run build && ncc build src/download-artifact.ts && git add -f dist/",
+    "build": "tsc",
+    "bundle": "ncc build src/download-artifact.ts",
+    "release": "npm run build && npm run bundle && git add -f dist/",
+    "test": "tsc -p tsconfig.test.json && node --test lib-test/*.test.js",
     "check-all": "concurrently \"npm:format-check\" \"npm:lint\" \"npm:build\"",
-    "format": "prettier --write **/*.ts",
-    "format-check": "prettier --check **/*.ts",
-    "lint": "eslint **/*.ts"
+    "format": "prettier --write \"src/**/*.ts\"",
+    "format-check": "prettier --check \"src/**/*.ts\"",
+    "lint": "eslint \"src/**/*.ts\""
   },
   "repository": {
     "type": "git",
@@ -28,13 +30,11 @@
   },
   "homepage": "https://github.com/actions/download-artifact#readme",
   "dependencies": {
-    "@actions/artifact": "file:./actions-toolkit/packages/artifact",
     "@actions/core": "^1.10.0",
-    "@actions/github": "^5.1.1",
     "minimatch": "^9.0.3"
   },
   "devDependencies": {
-    "@types/node": "^18.11.18",
+    "@types/node": "^22.0.0",
     "@typescript-eslint/eslint-plugin": "^6.14.0",
     "@vercel/ncc": "^0.33.4",
     "concurrently": "^5.2.0",

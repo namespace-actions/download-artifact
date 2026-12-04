@@ -28,17 +28,14 @@ jobs:
         node-version: 20.x
         cache: 'npm'
 
-    - run: |
-        git submodule update --init actions-toolkit
-
     - name: Install dependencies
-      run: |
-        npm ci
-        cd actions-toolkit/packages/artifact
-        npm install
+      run: npm ci
 
     - name: Compile
       run: npm run build
+
+    - name: Unit tests
+      run: npm test
 
     - name: Lint
       run: npm run lint
@@ -58,12 +55,14 @@ jobs:
       with:
         name: Artifact-A-${{ matrix.runs-on }}
         path: path/to/artifact-A
+        retention-days: 1
 
     - name: Upload artifact B
       uses: namespace-actions/upload-artifact@v1
       with:
         name: Artifact-B-${{ matrix.runs-on }}
         path: path/to/artifact-B
+        retention-days: 1
 
     # Test downloading a single artifact
     - name: Download artifact A
@@ -132,4 +131,56 @@ jobs:
         str="Hello world from file B"
         if [[ $(< $fileB) != "$str" ]]; then
             exit 1
+        fi
+
+  large-artifact:
+    name: Large Artifact (4GB)
+    needs: build
+    runs-on: namespace-profile-default
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Generate 4GB artifact
+      run: |
+        mkdir -p path/to/large
+        openssl enc -aes-256-ctr -pass pass:namespace-test -nosalt -pbkdf2 </dev/zero 2>/dev/null \
+          | dd of=path/to/large/large.bin bs=16M count=256 iflag=fullblock status=none || true
+        actual_size=$(stat -c%s path/to/large/large.bin)
+        if [[ "$actual_size" -ne 4294967296 ]]; then
+          echo "Expected 4294967296 bytes, got $actual_size"
+          exit 1
+        fi
+        sha256sum path/to/large/large.bin | awk '{print $1}' > large.sha256
+
+    - name: Upload 4GB artifact
+      uses: namespace-actions/upload-artifact@v1
+      with:
+        name: Large-Artifact-4GB
+        path: path/to/large/large.bin
+        retention-days: 1
+        compression-level: 0
+
+    - name: Remove source file before download
+      run: rm -rf path/to/large
+
+    - name: Download 4GB artifact
+      uses: ./
+      with:
+        name: Large-Artifact-4GB
+        path: downloaded-large
+
+    - name: Verify 4GB artifact
+      run: |
+        actual_size=$(stat -c%s downloaded-large/large.bin)
+        if [[ "$actual_size" -ne 4294967296 ]]; then
+          echo "Expected 4294967296 bytes, got $actual_size"
+          exit 1
+        fi
+        expected_sha=$(< large.sha256)
+        actual_sha=$(sha256sum downloaded-large/large.bin | awk '{print $1}')
+        if [[ "$actual_sha" != "$expected_sha" ]]; then
+          echo "SHA256 mismatch: expected $expected_sha, got $actual_sha"
+          exit 1
         fi
